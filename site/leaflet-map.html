@@ -1,0 +1,230 @@
+﻿<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carte secteur DRIMI72</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    html,
+    body,
+    #map {
+      width: 100%;
+      height: 100%;
+      min-height: 420px;
+      margin: 0;
+    }
+
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      background: #eef7e6;
+    }
+
+    .leaflet-container {
+      font-family: Arial, Helvetica, sans-serif;
+      background: #eaf5e3;
+    }
+
+    .leaflet-control-zoom a {
+      color: #17212b;
+    }
+
+    .legend,
+    .tile-warning {
+      color: #17212b;
+      font-size: 12px;
+      font-weight: 800;
+      background: rgba(255, 255, 255, .94);
+      border: 1px solid rgba(150, 181, 132, .72);
+      border-radius: 999px;
+      box-shadow: 0 10px 24px rgba(22, 33, 43, .12);
+      padding: 8px 11px;
+    }
+
+    .legend {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .legend span {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      white-space: nowrap;
+    }
+
+    .legend .line::before {
+      content: "";
+      width: 24px;
+      border-top: 3px dashed #bcd600;
+    }
+
+    .legend .dot::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #8cc63f;
+      box-shadow: 0 0 0 4px rgba(140, 198, 63, .22);
+    }
+
+    .tile-warning {
+      max-width: 300px;
+      border-radius: 14px;
+      line-height: 1.35;
+      text-align: center;
+    }
+
+    .leaflet-interactive.drimi-radius {
+      filter: drop-shadow(0 0 4px rgba(188, 214, 0, .32));
+    }
+  </style>
+</head>
+<body>
+  <div id="map" aria-label="Carte interactive du rayon d'intervention DRIMI72"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const drimiBase = [47.975, 0.101];
+    const radiusMeters = 30000;
+
+    const map = L.map('map', {
+      zoomControl: true,
+      scrollWheelZoom: true,
+      attributionControl: true
+    }).setView(drimiBase, 10);
+
+    const tileConfigs = [
+      {
+        name: 'Carte routiere',
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        options: {
+          maxZoom: 19,
+          attribution: 'Tiles &copy; Esri &mdash; Sources: Esri, Garmin, USGS, NPS | OpenStreetMap contributors'
+        }
+      },
+      {
+        name: 'OpenStreetMap',
+        url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        options: {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap contributors'
+        }
+      },
+      {
+        name: 'Carte douce',
+        url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+        options: {
+          maxZoom: 19,
+          subdomains: 'abcd',
+          attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+        }
+      }
+    ];
+
+    const baseLayers = {};
+    let activeLayer = null;
+    let activeIndex = 0;
+    let loadedTiles = 0;
+
+    const warning = L.control({ position: 'topright' });
+    warning.onAdd = function () {
+      const div = L.DomUtil.create('div', 'tile-warning');
+      div.textContent = 'Chargement du fond de carte...';
+      L.DomEvent.disableClickPropagation(div);
+      return div;
+    };
+
+    const warningControl = warning.addTo(map);
+    const warningElement = warningControl.getContainer();
+
+    function setWarning(text) {
+      warningElement.textContent = text;
+    }
+
+    function hideWarning() {
+      warningElement.style.display = 'none';
+    }
+
+    function loadTileLayer(index) {
+      if (activeLayer) map.removeLayer(activeLayer);
+      activeIndex = index;
+      loadedTiles = 0;
+
+      const config = tileConfigs[index];
+      activeLayer = L.tileLayer(config.url, config.options).addTo(map);
+      setWarning('Chargement du fond de carte...');
+      warningElement.style.display = 'block';
+
+      activeLayer.on('tileload', () => {
+        loadedTiles += 1;
+        hideWarning();
+      });
+
+      activeLayer.on('tileerror', () => {
+        window.setTimeout(() => {
+          if (loadedTiles) return;
+          if (activeIndex < tileConfigs.length - 1) {
+            loadTileLayer(activeIndex + 1);
+          } else {
+            setWarning('Fond de carte bloqu&eacute;. Le cercle reste interactif, mais les tuiles ne chargent pas.');
+          }
+        }, 900);
+      });
+
+      window.setTimeout(() => {
+        if (loadedTiles) return;
+        if (activeIndex < tileConfigs.length - 1) {
+          loadTileLayer(activeIndex + 1);
+        }
+      }, 2500);
+    }
+
+    tileConfigs.forEach((config) => {
+      baseLayers[config.name] = L.tileLayer(config.url, config.options);
+    });
+
+    loadTileLayer(0);
+
+    const circle = L.circle(drimiBase, {
+      radius: radiusMeters,
+      color: '#bcd600',
+      weight: 4,
+      opacity: 1,
+      dashArray: '9 8',
+      fillColor: '#8cc63f',
+      fillOpacity: 0.14,
+      className: 'drimi-radius'
+    }).addTo(map);
+
+    const marker = L.circleMarker(drimiBase, {
+      radius: 8,
+      color: '#5b8f23',
+      weight: 2,
+      fillColor: '#bcd600',
+      fillOpacity: 1
+    }).addTo(map);
+
+    marker.bindPopup('<strong>DRIMI72</strong><br>Saint-Georges-du-Bois<br>Rayon indicatif de 30 km');
+
+    L.control.layers(baseLayers, null, { position: 'topright' }).addTo(map);
+
+    const Legend = L.Control.extend({
+      options: { position: 'bottomleft' },
+      onAdd() {
+        const div = L.DomUtil.create('div', 'legend');
+        div.innerHTML = '<span class="line">Zone 30 km</span><span class="dot">Saint-Georges-du-Bois</span>';
+        L.DomEvent.disableClickPropagation(div);
+        return div;
+      }
+    });
+
+    map.addControl(new Legend());
+    map.fitBounds(circle.getBounds(), { padding: [30, 30] });
+
+    window.addEventListener('resize', () => map.invalidateSize());
+    window.setTimeout(() => map.invalidateSize(), 250);
+    window.setTimeout(() => map.invalidateSize(), 1000);
+  </script>
+</body>
+</html>

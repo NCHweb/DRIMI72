@@ -17,21 +17,81 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.querySelectorAll('.reveal').forEach((element) => observer.observe(element));
 
-  const chatBody = document.getElementById('chatBody');
-  const messages = [
-    { type: 'user', text: "J'ai un nid sous la toiture, je pense que ce sont des guêpes." },
-    { type: 'bot', text: "Merci. Le nid est-il accessible depuis l'extérieur ? Dans quelle commune êtes-vous ?" },
-    { type: 'user', text: "Je suis près du Mans, à environ 4 mètres de hauteur." },
-    { type: 'bot', text: "Parfait, laissez vos coordonnées. Hervé vous rappelle pour préparer l'intervention." }
-  ];
 
-  messages.forEach((message, index) => {
-    window.setTimeout(() => {
-      if (!chatBody) return;
-      const bubble = document.createElement('p');
-      bubble.className = `bubble ${message.type}`;
-      bubble.textContent = message.text;
-      chatBody.appendChild(bubble);
-    }, 900 + index * 1200);
+  const lightbox = document.createElement('div');
+  lightbox.className = 'image-lightbox';
+  lightbox.setAttribute('aria-hidden', 'true');
+  lightbox.innerHTML = `
+    <button class="lightbox-close" type="button" aria-label="Fermer l'image agrandie">&times;</button>
+    <figure class="lightbox-frame">
+      <img src="" alt="">
+      <figcaption></figcaption>
+    </figure>
+  `;
+  document.body.appendChild(lightbox);
+
+  const lightboxImage = lightbox.querySelector('img');
+  const lightboxCaption = lightbox.querySelector('figcaption');
+  const lightboxClose = lightbox.querySelector('.lightbox-close');
+
+  let lightboxRequestId = 0;
+  const getLargeImageUrl = (src) => src.replace(/width=\d+/i, 'width=1800');
+
+  const closeLightbox = () => {
+    lightbox.classList.remove('open');
+    lightbox.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('lightbox-open');
+  };
+
+  const openLightbox = (image) => {
+    const requestId = ++lightboxRequestId;
+    const panel = image.closest('.photo-panel');
+    const caption = panel?.querySelector('figcaption')?.textContent || image.alt;
+    const previewSrc = image.currentSrc || image.src;
+    const largeSrc = getLargeImageUrl(previewSrc);
+
+    lightboxImage.src = previewSrc;
+    lightboxImage.alt = image.alt;
+    lightboxCaption.textContent = caption;
+    lightbox.classList.add('open');
+    lightbox.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('lightbox-open');
+    lightboxClose.focus();
+
+    if (largeSrc !== previewSrc) {
+      const largeImage = new Image();
+      largeImage.onload = () => {
+        if (requestId === lightboxRequestId) lightboxImage.src = largeSrc;
+      };
+      largeImage.src = largeSrc;
+    }
+  };
+
+  document.addEventListener('click', (event) => {
+    const image = event.target.closest?.('.photo-panel img');
+    if (image) openLightbox(image);
+  });
+
+  document.querySelectorAll('.photo-panel img').forEach((image) => {
+    const panel = image.closest('.photo-panel');
+    const caption = panel?.querySelector('figcaption')?.textContent || image.alt;
+    image.setAttribute('role', 'button');
+    image.setAttribute('tabindex', '0');
+    image.setAttribute('aria-label', 'Agrandir : ' + caption);
+    image.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        openLightbox(image);
+      }
+    });
+  });
+
+  lightboxClose.addEventListener('click', closeLightbox);
+  lightbox.addEventListener('click', (event) => {
+    if (event.target === lightbox) closeLightbox();
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && lightbox.classList.contains('open')) closeLightbox();
   });
 });
